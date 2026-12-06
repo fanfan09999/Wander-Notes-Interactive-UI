@@ -1,0 +1,1519 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>漫游手记</title>
+  <style>
+    :root {
+      --bg-canvas: #F6F4EF;
+      --bg-surface: #FFFFFF;
+      --bg-sand: #EFECE5;
+      --primary: #1F5E4E;
+      --primary-soft: #E6F0ED;
+      --accent: #D4623F;
+      --accent-soft: #FBEEE9;
+      --warn-bg: #FEF7E0;
+      --warn-border: #F5C242;
+      --warn-text: #946200;
+      --ink: #1E1D1B;
+      --ink-secondary: #5A5650;
+      --ink-muted: #878177;
+      --hairline: rgba(30, 29, 27, 0.08);
+      --shadow-soft: 0 6px 28px rgba(30, 29, 27, 0.045);
+      --shadow-float: 0 12px 36px rgba(30, 29, 27, 0.07);
+      --font-serif: "Songti SC", "Noto Serif SC", "STSong", Georgia, serif;
+      --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg-canvas);
+      color: var(--ink);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body.resizing {
+      cursor: col-resize !important;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    button { font-family: inherit; cursor: pointer; }
+
+    /* ========== 顶部导航 ========== */
+    header {
+      height: 68px;
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--hairline);
+      padding: 0 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+      z-index: 30;
+    }
+    .brand { display: flex; align-items: center; }
+    .brand-title {
+      font-family: var(--font-serif);
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      color: var(--ink);
+    }
+    .header-actions { display: flex; align-items: center; gap: 10px; }
+    .btn {
+      padding: 8px 18px;
+      border-radius: 99px;
+      font-size: 13px;
+      font-weight: 500;
+      border: 1px solid rgba(30, 29, 27, 0.14);
+      background: var(--bg-surface);
+      color: var(--ink);
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn:hover:not(:disabled) { background: var(--bg-sand); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-primary:hover:not(:disabled) { background: #17493C; }
+
+    /* ========== 主体双栏 ========== */
+    .workspace { display: flex; flex: 1; overflow: hidden; }
+
+    /* 左侧对话区（支持拖拽调宽） */
+    .chat-panel {
+      width: 360px;
+      min-width: 240px;
+      max-width: 75vw;
+      flex-shrink: 0;
+      background: var(--bg-surface);
+      display: flex;
+      flex-direction: column;
+    }
+    .chat-stream {
+      flex: 1;
+      padding: 24px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .msg {
+      font-size: 14px;
+      line-height: 1.65;
+      max-width: 94%;
+      animation: fadeUp 0.25s ease;
+    }
+    .msg-user {
+      align-self: flex-end;
+      background: var(--primary);
+      color: #fff;
+      padding: 12px 16px;
+      border-radius: 18px 18px 4px 18px;
+    }
+    .msg-ai {
+      align-self: flex-start;
+      background: var(--bg-canvas);
+      color: var(--ink);
+      padding: 16px 18px;
+      border-radius: 18px 18px 18px 4px;
+    }
+    .prompt-chips {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .prompt-chip {
+      text-align: left;
+      font-size: 12.5px;
+      padding: 9px 13px;
+      border-radius: 12px;
+      background: var(--bg-surface);
+      border: 1px solid rgba(30, 29, 27, 0.1);
+      color: var(--ink-secondary);
+      transition: all 0.2s;
+    }
+    .prompt-chip:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--primary-soft);
+    }
+    .capsule-list {
+      margin-top: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .capsule {
+      font-size: 12px;
+      padding: 5px 12px;
+      border-radius: 99px;
+      background: var(--bg-surface);
+      border: 1px solid rgba(30, 29, 27, 0.12);
+      color: var(--ink-secondary);
+      transition: all 0.2s ease;
+    }
+    .capsule.active {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+      color: var(--primary);
+      font-weight: 500;
+    }
+    .chat-composer {
+      padding: 16px 20px;
+      border-top: 1px solid var(--hairline);
+      display: flex;
+      gap: 8px;
+      background: var(--bg-surface);
+    }
+    .chat-composer input {
+      flex: 1;
+      min-width: 0;
+      padding: 11px 16px;
+      border: 1px solid rgba(30, 29, 27, 0.14);
+      border-radius: 99px;
+      font-size: 13.5px;
+      background: var(--bg-canvas);
+      color: var(--ink);
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .chat-composer input:focus { border-color: var(--primary); background: #fff; }
+
+    /* 增强版可拖拽分割条 */
+    .resizer {
+      width: 12px;
+      cursor: col-resize;
+      background: var(--bg-canvas);
+      border-left: 1px solid var(--hairline);
+      border-right: 1px solid transparent;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.18s ease, border-color 0.18s ease;
+      z-index: 20;
+      touch-action: none;
+    }
+    .resizer-grip {
+      width: 4px;
+      height: 44px;
+      border-radius: 99px;
+      background: rgba(30, 29, 27, 0.18);
+      transition: background 0.18s ease, height 0.18s ease;
+      pointer-events: none;
+    }
+    .resizer:hover, .resizer.active {
+      background: var(--primary-soft);
+      border-left-color: rgba(31, 94, 78, 0.25);
+      border-right-color: rgba(31, 94, 78, 0.25);
+    }
+    .resizer:hover .resizer-grip, .resizer.active .resizer-grip {
+      background: var(--primary);
+      height: 60px;
+    }
+
+    /* 右侧画布区 */
+    .canvas-panel {
+      flex: 1;
+      min-width: 0;
+      padding: 0 40px 64px 36px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 30px;
+    }
+
+    /* ========== 初始空白引导态 ========== */
+    .empty-state {
+      margin: auto;
+      max-width: 560px;
+      text-align: center;
+      padding: 48px 20px;
+      animation: fadeUp 0.35s ease;
+    }
+    .empty-title {
+      font-family: var(--font-serif);
+      font-size: 32px;
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: 18px;
+      line-height: 1.35;
+      letter-spacing: 0.5px;
+    }
+    .empty-desc {
+      font-size: 18px;
+      color: var(--ink-secondary);
+      line-height: 1.7;
+      letter-spacing: 0.3px;
+    }
+
+    /* ========== 骨架屏加载态 ========== */
+    .skeleton-wrap {
+      padding-top: 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      animation: fadeUp 0.2s ease;
+    }
+    .sk-tip { font-size: 13px; color: var(--primary); font-weight: 500; }
+    .sk-box {
+      background: linear-gradient(90deg, #ECE9E1 25%, #F4F2EC 50%, #ECE9E1 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.2s infinite;
+      border-radius: 16px;
+    }
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* ========== 动态生成的刊物标题与控制台 ========== */
+    .editorial-hero {
+      padding-top: 32px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 16px;
+      border-bottom: 1px solid var(--hairline);
+      padding-bottom: 20px;
+      animation: fadeUp 0.3s ease;
+    }
+    .editorial-kicker { font-size: 12px; letter-spacing: 1.2px; color: var(--primary); font-weight: 600; margin-bottom: 6px; }
+    .editorial-title { font-family: var(--font-serif); font-size: 28px; font-weight: 700; color: var(--ink); }
+    .editorial-meta { font-size: 13px; color: var(--ink-muted); display: flex; gap: 14px; }
+
+    .sticky-controls {
+      position: sticky;
+      top: 0;
+      z-index: 15;
+      padding: 12px 0;
+      margin-top: -12px;
+      background: linear-gradient(180deg, rgba(246, 244, 239, 0.96) 80%, rgba(246, 244, 239, 0) 100%);
+    }
+    .controls-card {
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      border-radius: 20px;
+      padding: 20px 26px;
+      box-shadow: var(--shadow-float);
+    }
+    .controls-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding-bottom: 14px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .drag-hint { font-size: 12px; color: var(--ink-muted); }
+    .budget-readout { font-size: 13px; color: var(--ink-muted); display: flex; align-items: baseline; gap: 6px; }
+    .budget-number { font-family: var(--font-serif); font-size: 24px; font-weight: 700; color: var(--ink); }
+    .budget-number.over { color: var(--accent); }
+    .over-tag {
+      font-size: 11px; padding: 2px 8px; border-radius: 99px;
+      background: var(--accent-soft); color: var(--accent); font-weight: 600; display: none;
+    }
+    .over-tag.show { display: inline-block; }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 20px;
+      align-items: center;
+    }
+    .ctrl-label { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-muted); margin-bottom: 8px; }
+    .ctrl-label strong { color: var(--ink); font-weight: 600; }
+
+    /* 平滑可拖动滑动条样式 */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%; height: 6px;
+      background: var(--bg-sand); border-radius: 99px; outline: none; margin: 8px 0;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px; height: 20px; border-radius: 50%;
+      background: #fff; border: 3px solid var(--primary);
+      box-shadow: 0 2px 8px rgba(31, 94, 78, 0.28);
+      cursor: grab;
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:active {
+      cursor: grabbing;
+      transform: scale(1.15);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 18px; height: 18px; border-radius: 50%;
+      background: #fff; border: 3px solid var(--primary);
+      box-shadow: 0 2px 8px rgba(31, 94, 78, 0.28);
+      cursor: grab;
+    }
+    .range-scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-muted); }
+
+    .segmented { display: flex; background: var(--bg-sand); padding: 4px; border-radius: 12px; }
+    .seg-btn {
+      flex: 1; border: none; background: transparent; padding: 7px 6px;
+      border-radius: 9px; font-size: 12px; color: var(--ink-secondary); transition: all 0.2s;
+    }
+    .seg-btn.active {
+      background: var(--bg-surface); color: var(--primary); font-weight: 600;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    }
+
+    .pill-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .filter-pill {
+      font-size: 12px; padding: 6px 12px; border-radius: 10px;
+      border: 1px solid var(--hairline); background: var(--bg-surface); color: var(--ink-secondary);
+    }
+    .filter-pill.active {
+      background: var(--primary-soft); border-color: rgba(31, 94, 78, 0.25);
+      color: var(--primary); font-weight: 500;
+    }
+
+    /* ========== 行程卡片与拖拽排序 ========== */
+    #itineraryRoot { display: flex; flex-direction: column; gap: 30px; }
+    .day-block { display: flex; flex-direction: column; gap: 14px; animation: fadeUp 0.35s ease; }
+    .day-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 10px; padding: 0 4px; }
+    .day-title { font-family: var(--font-serif); font-size: 21px; font-weight: 700; }
+    .day-stats { font-size: 12px; color: var(--ink-muted); background: var(--bg-sand); padding: 4px 14px; border-radius: 99px; }
+
+    .card-wrapper {
+      background: var(--bg-surface);
+      border-radius: 18px;
+      box-shadow: var(--shadow-soft);
+      overflow: hidden;
+      border: 2px solid transparent;
+      transition: transform 0.18s ease, opacity 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .card-wrapper.dragging { opacity: 0.45; transform: scale(0.985); }
+    .card-wrapper.drag-over { border-color: var(--primary); box-shadow: 0 0 0 4px rgba(31, 94, 78, 0.12); }
+    .card-wrapper.flash { animation: cardFlash 0.55s ease; }
+
+    .card-main { padding: 20px 24px 20px 14px; display: flex; justify-content: space-between; align-items: center; gap: 18px; }
+    .drag-handle {
+      color: #C2BEB6; font-size: 16px; letter-spacing: -2px;
+      cursor: grab; padding: 8px 6px; user-select: none; flex-shrink: 0; transition: color 0.15s;
+    }
+    .drag-handle:hover { color: var(--primary); }
+    .drag-handle:active { cursor: grabbing; }
+
+    .card-left { display: flex; align-items: center; gap: 16px; flex: 1; min-width: 0; }
+    .thumb {
+      width: 60px; height: 60px; border-radius: 16px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 26px; flex-shrink: 0; user-select: none;
+    }
+    .t-green { background: #E6F0ED; }
+    .t-warm  { background: #FBEEE9; }
+    .t-hotel { background: #F2ECF8; }
+    .t-tea   { background: #EDF2E6; }
+
+    .card-body { flex: 1; min-width: 0; }
+    .card-row-1 { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+    .time-tag { font-size: 12px; font-weight: 600; color: var(--primary); background: var(--primary-soft); padding: 2px 9px; border-radius: 6px; }
+    .card-name { font-size: 16px; font-weight: 600; }
+    .zone-tag { font-size: 11px; color: var(--ink-muted); border: 1px solid var(--hairline); padding: 1px 8px; border-radius: 99px; }
+    .intensity-tag { font-size: 11px; color: var(--ink-secondary); background: var(--bg-sand); padding: 2px 9px; border-radius: 99px; }
+    .card-desc { font-size: 13.5px; color: var(--ink-secondary); line-height: 1.6; margin-bottom: 8px; }
+    .card-foot { font-size: 12px; color: var(--ink-muted); display: flex; flex-wrap: wrap; gap: 12px; }
+    .card-price { color: var(--accent); font-weight: 600; }
+
+    .card-ops { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
+    .op-btn {
+      font-size: 12px; padding: 7px 14px; border-radius: 10px;
+      border: 1px solid var(--hairline); background: var(--bg-canvas); color: var(--ink-secondary); white-space: nowrap;
+      transition: all 0.2s;
+    }
+    .op-btn:hover { background: var(--bg-sand); color: var(--ink); }
+    .op-btn.pinned { background: var(--accent-soft); border-color: rgba(212, 98, 63, 0.35); color: var(--accent); font-weight: 600; }
+    .op-btn.danger:hover { background: #FEECEB; border-color: rgba(212, 98, 63, 0.35); color: var(--accent); }
+
+    .swap-drawer { display: none; background: #FAF9F6; border-top: 1px dashed var(--hairline); padding: 16px 24px 20px; }
+    .swap-drawer.open { display: block; animation: fadeUp 0.2s ease; }
+    .swap-title { font-size: 12px; color: var(--ink-muted); margin-bottom: 12px; display: flex; justify-content: space-between; }
+    .swap-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+    .swap-option {
+      background: var(--bg-surface); border: 1px solid var(--hairline); border-radius: 12px;
+      padding: 12px 14px; text-align: left; transition: all 0.2s;
+    }
+    .swap-option:hover { border-color: var(--primary); }
+    .swap-option.current { border-color: var(--primary); background: var(--primary-soft); }
+    .swap-opt-head { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: var(--ink); }
+    .swap-opt-price { color: var(--accent); }
+    .swap-opt-sub { font-size: 12px; color: var(--ink-muted); line-height: 1.45; }
+
+    /* 添加自定义地点按钮 */
+    .add-place-btn {
+      width: 100%;
+      padding: 13px;
+      border-radius: 16px;
+      border: 1.5px dashed rgba(31, 94, 78, 0.28);
+      background: rgba(255, 255, 255, 0.45);
+      color: var(--primary);
+      font-size: 13.5px;
+      font-weight: 500;
+      transition: all 0.2s ease;
+      margin-top: 4px;
+    }
+    .add-place-btn:hover {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+    }
+
+    /* 交通衔接与跨区动线预警条 */
+    .transit-line {
+      margin-left: 56px;
+      padding: 3px 16px;
+      border-left: 2px dashed rgba(31, 94, 78, 0.22);
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+    .transit-warning {
+      margin-left: 36px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--warn-text);
+      font-size: 12.5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      animation: fadeUp 0.25s ease;
+    }
+
+    /* 弹窗与表单 */
+    .modal-mask {
+      position: fixed; inset: 0; background: rgba(30, 29, 27, 0.42); backdrop-filter: blur(4px);
+      display: none; align-items: center; justify-content: center; z-index: 100; padding: 20px;
+    }
+    .modal-mask.open { display: flex; }
+    .modal-box { background: var(--bg-surface); border-radius: 20px; max-width: 480px; width: 100%; padding: 26px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.16); }
+    .modal-title { font-family: var(--font-serif); font-size: 20px; margin-bottom: 14px; }
+    .form-group { margin-bottom: 14px; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .form-group label { display: block; font-size: 12.5px; font-weight: 600; color: var(--ink-secondary); margin-bottom: 6px; }
+    .form-group input {
+      width: 100%; padding: 10px 14px; border-radius: 10px;
+      border: 1px solid rgba(30, 29, 27, 0.16); background: var(--bg-canvas);
+      font-size: 13.5px; color: var(--ink); outline: none;
+    }
+    .form-group input:focus { border-color: var(--primary); background: #fff; }
+    .modal-pre {
+      background: var(--bg-canvas); padding: 16px; border-radius: 12px; font-size: 13px;
+      line-height: 1.7; color: var(--ink-secondary); white-space: pre-wrap; max-height: 50vh; overflow-y: auto; margin-bottom: 18px;
+    }
+    .modal-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+
+    .toast {
+      position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%) translateY(20px);
+      background: var(--ink); color: #fff; font-size: 13px; padding: 10px 20px;
+      border-radius: 99px; opacity: 0; pointer-events: none; transition: all 0.25s ease; z-index: 120;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes cardFlash { 0% { box-shadow: 0 0 0 2px var(--primary); } 100% { box-shadow: var(--shadow-soft); } }
+
+    @media (max-width: 720px) {
+      body { height: auto; overflow: auto; }
+      header { padding: 0 18px; position: sticky; top: 0; }
+      .workspace { flex-direction: column; overflow: visible; }
+      .chat-panel { width: 100% !important; min-width: 0; max-width: none; border-bottom: 1px solid var(--hairline); }
+      .resizer { display: none; }
+      .chat-stream { padding: 18px; max-height: 300px; }
+      .canvas-panel { padding: 0 18px 48px; overflow: visible; gap: 24px; }
+      .sticky-controls { position: static; background: none; padding: 0; margin: 0; }
+    }
+    @media (max-width: 600px) {
+      .brand-title { font-size: 22px; }
+      .editorial-title, .empty-title { font-size: 24px; }
+      .empty-desc { font-size: 15px; }
+      .form-row { grid-template-columns: 1fr; }
+      .card-main { flex-direction: column; align-items: stretch; padding: 16px; }
+      .card-left { align-items: flex-start; gap: 12px; }
+      .thumb { width: 48px; height: 48px; font-size: 22px; border-radius: 12px; }
+      .card-ops { flex-direction: row; border-top: 1px solid var(--hairline); padding-top: 12px; }
+      .op-btn { flex: 1; }
+      .transit-line, .transit-warning { margin-left: 16px; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <div class="brand-title">漫游手记</div>
+    </div>
+    <div class="header-actions">
+      <button class="btn" id="btnNewPlan" disabled>开启新规划</button>
+      <button class="btn btn-primary" id="btnExport" disabled>导出行程单</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- 左侧：自然语言意图入口 -->
+    <aside class="chat-panel" id="chatPanel">
+      <div class="chat-stream" id="chatStream">
+        <div class="msg msg-ai">
+          你好！告诉我你想去哪座城市、玩几天、和谁去以及大概预算，我会为你生成一篇合适的<strong>漫游手记</strong>。
+          <div class="prompt-chips" id="sampleChips">
+            <button class="prompt-chip">🌿 周末带爸妈去杭州玩两天，不想太累，预算 2000</button>
+            <button class="prompt-chip">🌶️ 一个人去成都慢游 2 天，主打吃喝放空，预算 1500</button>
+            <button class="prompt-chip">🏮 情侣去苏州逛园林拍照 2 天，预算 2500</button>
+            <button class="prompt-chip">🏛️ 朋友去西安 2 日游，历史+美食，预算 1800</button>
+          </div>
+        </div>
+      </div>
+      <form class="chat-composer" id="chatForm">
+        <input type="text" id="chatInput" placeholder="输入你的旅行想法，例如：去大理放空2天，预算2200..." autocomplete="off" />
+        <button type="submit" class="btn btn-primary">生成</button>
+      </form>
+    </aside>
+
+    <!-- 增强版可拖拽分割条 -->
+    <div class="resizer" id="resizer" title="左右拖动调整宽度，双击恢复默认">
+      <div class="resizer-grip"></div>
+    </div>
+
+    <!-- 右侧：动态画布容器 -->
+    <main class="canvas-panel" id="canvasPanel">
+      <div class="empty-state" id="emptyState">
+        <h1 class="empty-title">你的旅行好助手上线啦</h1>
+        <p class="empty-desc">
+          在左侧输入任意目的地与预算，开始规划行程吧！
+        </p>
+      </div>
+    </main>
+  </div>
+
+  <!-- 添加自定义地点弹窗 -->
+  <div class="modal-mask" id="addPlaceModal">
+    <div class="modal-box">
+      <h3 class="modal-title" id="addModalTitle">添加我想去的地点</h3>
+      <form id="addPlaceForm">
+        <div class="form-group">
+          <label>地点名称 *</label>
+          <input type="text" id="customName" placeholder="例如：西溪湿地 / 某家宝藏咖啡馆" required />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>时间段</label>
+            <input type="text" id="customTime" placeholder="例如：15:30 - 17:00" />
+          </div>
+          <div class="form-group">
+            <label>预计花费（元）</label>
+            <input type="number" id="customPrice" min="0" step="10" placeholder="例如：120" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>所属片区（选填，用于动线检测）</label>
+          <input type="text" id="customZone" placeholder="例如：湖滨商圈 / 城西" />
+        </div>
+        <div class="form-group">
+          <label>简短备注（选填）</label>
+          <input type="text" id="customDesc" placeholder="例如：提前在小程序买票，傍晚拍照最好看" />
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn" id="btnCancelAdd">取消</button>
+          <button type="submit" class="btn btn-primary">加入行程</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 导出行程弹窗 -->
+  <div class="modal-mask" id="exportModal">
+    <div class="modal-box">
+      <h3 class="modal-title" id="modalTitle">行程单预览</h3>
+      <div class="modal-pre" id="exportContent"></div>
+      <div class="modal-foot">
+        <button class="btn" id="btnCloseModal">关闭</button>
+        <button class="btn btn-primary" id="btnCopyPlan">一键复制文案</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ================= 0. 智谱 GLM-4.7-Flash 接口配置 =================
+    // 请把下面单引号里的文字替换成你在智谱开放平台复制的 API Key
+    const GLM_CONFIG = {
+      endpoint: '/api/chat',
+      model: 'glm-4-flash',
+      apiKey: 'e17ec3a0828f4c1a9ea9cee66c94b9fb.Z7BB313XGIzdIF87'
+    };
+
+    function hasValidGlmKey() {
+      const k = (GLM_CONFIG.apiKey || '').trim();
+      return k.length > 15 && !k.includes('粘贴你的');
+    }
+
+async function fetchGlmPlan(userText, intent) {
+      const systemPrompt = `你是一位深耕本地的资深旅行杂志编辑。请根据用户需求，严格返回纯 JSON（禁止包含 \`\`\`json 标记或任何多余解释），结构如下：
+{
+  "city": "城市中文名",
+  "subtitle": "10字左右有画面感的杂志风副标题",
+  "dayTitles": ["第一天 · 4-6字主题", "第二天 · 4-6字主题"],
+  "slots": [
+    {
+      "id": "d1_am",
+      "day": 1,
+      "time": "10:00 - 12:00",
+      "thumbClass": "t-green",
+      "zone": "真实商圈或景区片区名",
+      "coord": [0, 0],
+      "options": [
+        { "icon": "🌿", "name": "经济档具体地点/店名", "badge": "4字亮点", "price": 80, "steps": 1200, "desc": "28字内具体玩法或必点菜", "note": "预约/避坑贴士" },
+        { "icon": "🛶", "name": "品质档具体地点/店名", "badge": "4字亮点", "price": 240, "steps": 1000, "desc": "28字内具体玩法或必点菜", "note": "预约/避坑贴士" },
+        { "icon": "⛵", "name": "轻奢档具体地点/店名", "badge": "4字亮点", "price": 560, "steps": 800, "desc": "28字内具体玩法或必点菜", "note": "预约/避坑贴士" }
+      ]
+    }
+  ]
+}
+硬性规则：
+1. 必须包含 5 个时段：第一天上午(d1_am)、第一天午餐(d1_lunch)、第一天住宿(d1_hotel)、第二天上午(d2_am)、第二天下午(d2_pm)。
+2. 必须写该城市真实存在的具体景点、老字号或知名酒店全称，严禁出现“某特色餐厅”“市中心酒店”等模糊词。
+3. desc 禁止写“风景优美、味道很好”等空话，必须写具体细节（如必点招牌菜、最佳机位、省力路线）；note 写实用贴士（如提前几天预约、避开几点排队）。
+4. 三个档位价格必须拉开明显梯度（经济档 < 品质档 < 轻奢档），且贴合当地真实消费水平。
+5. thumbClass 仅限 "t-green"、"t-warm"、"t-hotel"、"t-tea"；coord 为大致公里坐标 [x, y]，同片区距离 < 4，跨区 > 8。`;
+
+      const res = await fetch(GLM_CONFIG.endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${GLM_CONFIG.apiKey.trim()}`
+        },
+        body: JSON.stringify({
+          model: GLM_CONFIG.model,
+          temperature: 0.5, // 略微调低随机性，减少胡编地点和 JSON 格式报错
+          messages: [
+            { role: 'system', content: systemPrompt },
+            {
+              role: 'user',
+              content: `用户原话：${userText}
+已识别约束：目的地=${intent.city}，同行人=${intent.companion}，节奏=${intent.pace === 'relaxed' ? '轻松少走路' : '适中打卡'}，总预算参考=¥${intent.budget}。请严格贴合同行人与节奏要求定制。`
+            }
+          ]
+        })
+      });
+
+      if (!res.ok) throw new Error('接口状态码：' + res.status);
+      const data = await res.json();
+      const raw = data?.choices?.[0]?.message?.content || '';
+      const jsonMatch = raw.match(/\{[\s\S]*\}/);
+      if (!jsonMatch) throw new Error('未返回有效结构化数据');
+      const parsed = JSON.parse(jsonMatch[0]);
+      if (!Array.isArray(parsed.slots) || parsed.slots.length < 3) {
+        throw new Error('行程时段不完整');
+      }
+      return parsed;
+    }
+
+    // ================= 1. 本地城市兜底知识库 =================
+    const CITY_DB = {
+      '杭州': {
+        subtitle: '西湖慢游与山林品茶手记',
+        dayTitles: ['第一天 · 西湖慢游与湖景午茶', '第二天 · 禅意祈福与龙井品茶'],
+        slots: [
+          {
+            id: 'd1_am', day: 1, time: '10:00 - 12:00', thumbClass: 't-green', zone: '西湖西线', coord: [0, 0],
+            options: [
+              { icon: '🚌', name: '西湖环湖观光游览车', badge: '省力环湖', price: 120, steps: 900, desc: '招手即停木质电瓶车，顺时针游览断桥、苏堤与雷峰塔外景。', note: '全程票 · 随上随下' },
+              { icon: '🛶', name: '西湖摇橹船（茅家埠线）', badge: '几乎不走路', price: 300, steps: 1100, desc: '避开断桥人流，乘手划船穿梭水墨芦苇荡，有顶棚不晒太阳。', note: '包船 2 小时 · 建议预约' },
+              { icon: '⛵', name: '西湖尊享包船茶歇专线', badge: '私密尊享', price: 580, steps: 800, desc: '豪华仿古画舫私密包船，配西湖龙井与中式茶点，慢赏三潭印月。', note: '含茶点与讲解' }
+            ]
+          },
+          {
+            id: 'd1_lunch', day: 1, time: '12:30 - 14:00', thumbClass: 't-warm', zone: '湖滨商圈', coord: [2.5, 1.2],
+            options: [
+              { icon: '🍜', name: '知味观·味庄（杨公堤店）', badge: '清淡点心', price: 160, steps: 600, desc: '猫耳朵、片儿川、西湖藕粉等经典杭帮小吃，环境开阔上菜快。', note: '湖景窗位' },
+              { icon: '🍲', name: '杭州酒家（延安路老字号）', badge: '地道杭帮菜', price: 260, steps: 700, desc: '龙井虾仁与东坡肉软烂入味，支持线上提前取号免排队。', note: '步行可达酒店' },
+              { icon: '🥢', name: '湖滨28中餐厅（君悦）', badge: '黑珍珠一钻', price: 680, steps: 500, desc: '精致江南创意菜，金牌扣肉配笋干，服务细致安静。', note: '需提前订座' }
+            ]
+          },
+          {
+            id: 'd1_hotel', day: 1, time: '14:30 入住', thumbClass: 't-hotel', zone: '湖滨商圈', coord: [2.8, 1.5],
+            options: [
+              { icon: '🏡', name: '全季酒店（西湖湖滨店）', badge: '安静便捷', price: 360, steps: 500, desc: '原木禅意风格，隔音好，出门步行 6 分钟即达西湖边。', note: '1晚 · 含双早' },
+              { icon: '🏨', name: '西湖湖滨静谧园林酒店', badge: '电梯直达', price: 560, steps: 400, desc: '闹中取静，下午可在房间午休，傍晚漫步湖滨看夕阳。', note: '1晚 · 静音房型' },
+              { icon: '🏯', name: '西湖国宾馆·湖畔景观房', badge: '私家园林', price: 1380, steps: 600, desc: '独占私家湖岸线，不出酒店即可独享园林晨景。', note: '含早餐与园林导览' }
+            ]
+          },
+          {
+            id: 'd2_am', day: 2, time: '09:30 - 11:30', thumbClass: 't-tea', zone: '灵隐山林', coord: [-6.5, 4.2],
+            options: [
+              { icon: '🏛️', name: '中国茶叶博物馆（双峰馆）', badge: '免费平坦', price: 0, steps: 1400, desc: '藏在茶园里的江南庭院博物馆，全程平路无台阶。', note: '免门票 · 需预约' },
+              { icon: '🏮', name: '法喜寺（观光车直达）', badge: '坡度平缓', price: 60, steps: 1600, desc: '清净雅致，门口乘电瓶车直达寺门，几乎无需爬台阶。', note: '含电瓶车 · 赠斋茶' },
+              { icon: '🪷', name: '灵隐寺 + 永福寺私家导览', badge: '深度文化', price: 290, steps: 2600, desc: '含飞来峰门票及文化讲解，走清幽竹林小径避开人潮。', note: '含电瓶车接驳' }
+            ]
+          },
+          {
+            id: 'd2_pm', day: 2, time: '12:00 - 15:00', thumbClass: 't-green', zone: '梅家坞茶山', coord: [-8.2, -3.5],
+            options: [
+              { icon: '🍵', name: '龙井村老茶农院子喝茶', badge: '坐着看茶山', price: 180, steps: 600, desc: '农家小院晒太阳泡明前龙井，搭配地道农家土菜。', note: '含简餐与茶位' },
+              { icon: '🍃', name: '梅家坞茶村农家午宴 & 品茶', badge: '茶园露台', price: 320, steps: 700, desc: '茶园露台吃土鸡煲与时令春笋，饭后泡茶聊天轻松返程。', note: '含午餐与茶位' },
+              { icon: '🎋', name: '安缦法云·和茶馆私享午茶', badge: '隐世雅致', price: 580, steps: 500, desc: '百年古村落里的静谧茶室，品鉴手工狮峰龙井与素斋点心。', note: '专车送站' }
+            ]
+          }
+        ]
+      },
+      '成都': {
+        subtitle: '巴适茶馆与街头烟火手记',
+        dayTitles: ['第一天 · 人民公园喝茶与老街寻味', '第二天 · 熊猫基地与竹林书院'],
+        slots: [
+          {
+            id: 'd1_am', day: 1, time: '10:00 - 12:00', thumbClass: 't-tea', zone: '青羊老城', coord: [0, 0],
+            options: [
+              { icon: '🍵', name: '人民公园·鹤鸣茶社晒太阳', badge: '地道慢生活', price: 40, steps: 800, desc: '点一杯竹叶青盖碗茶，坐在竹椅上听本地人摆龙门阵。', note: '无需预约 · 随到随坐' },
+              { icon: '🎋', name: '大慈寺禅茶院 + 太古里漫步', badge: '闹中取静', price: 110, steps: 1500, desc: '红墙竹影间喝茶发呆，出门就是开放式古建街区。', note: '含茶点 · 极易出片' },
+              { icon: '🎭', name: '川剧变脸雅座茶歇体验', badge: '非遗文化', price: 240, steps: 600, desc: '前排雅座近距离看变脸吐火与滚灯，配盖碗茶与瓜子。', note: '含尊享茶位' }
+            ]
+          },
+          {
+            id: 'd1_lunch', day: 1, time: '12:30 - 14:00', thumbClass: 't-warm', zone: '青羊老城', coord: [1.2, 0.8],
+            options: [
+              { icon: '🥟', name: '奎星楼街地道小吃串烧', badge: '烟火气', price: 90, steps: 900, desc: '蛋烘糕、冒椒火辣、糖油果子一站式打卡，丰俭由人。', note: '避开饭点免排队' },
+              { icon: '🍲', name: '老成都社区牛油火锅', badge: '本地人私藏', price: 210, steps: 500, desc: '居民楼下的醇厚牛油锅底，鲜毛肚与手工冰粉必点。', note: '微辣/鸳鸯锅可选' },
+              { icon: '🥢', name: '银锅现代川菜（太古里）', badge: '米其林推荐', price: 520, steps: 400, desc: '将传统川菜做出精致层次感，环境静谧适合慢吃。', note: '建议提前订位' }
+            ]
+          },
+          {
+            id: 'd1_hotel', day: 1, time: '14:30 入住', thumbClass: 't-hotel', zone: '春熙商圈', coord: [2.6, 0.5],
+            options: [
+              { icon: '🏡', name: '春熙路轻居设计酒店', badge: '地铁口', price: 280, steps: 400, desc: '干净明亮、隔音出色，楼下就是深夜宵夜一条街。', note: '1晚 · 含早餐' },
+              { icon: '🏨', name: '宽窄巷子旁庭院精品民宿', badge: '川西院落', price: 480, steps: 500, desc: '自带天井小院与书吧，晚上回房泡澡看投影十分惬意。', note: '1晚 · 含欢迎茶点' },
+              { icon: '🏯', name: '博舍酒店·现代川西庭院房', badge: '顶奢设计', price: 1450, steps: 400, desc: '藏在太古里旁的百年中式院落，私密性与设计感拉满。', note: '含双早与水疗礼遇' }
+            ]
+          },
+          {
+            id: 'd2_am', day: 2, time: '09:00 - 11:30', thumbClass: 't-green', zone: '成华北郊', coord: [6.5, 11.2],
+            options: [
+              { icon: '🐼', name: '大熊猫繁育研究基地（观光车）', badge: '必看花花', price: 85, steps: 2200, desc: '上午熊猫最活跃，买园区观光车票直达核心别墅区省力逛。', note: '含门票与观光车' },
+              { icon: '🏛️', name: '杜甫草堂 · 红墙竹林慢走', badge: '清幽平坦', price: 100, steps: 1800, desc: '茂林修竹与茅屋诗韵，空气极好，几乎无陡坡。', note: '含电子导览' },
+              { icon: '🏺', name: '三星堆博物馆私家小团', badge: '震撼古蜀', price: 320, steps: 2400, desc: '专车往返含专业人工深度讲解，看青铜神树与黄金面具。', note: '含往返车与讲解' }
+            ]
+          },
+          {
+            id: 'd2_pm', day: 2, time: '12:30 - 15:00', thumbClass: 't-warm', zone: '玉林南区', coord: [-1.5, -5.8],
+            options: [
+              { icon: '☕', name: '玉林路独立咖啡馆放空', badge: '文艺街区', price: 70, steps: 800, desc: '在梧桐树下的社区咖啡馆点一杯特调，翻翻杂志等返程。', note: '适合发呆拍照' },
+              { icon: '🥘', name: '玉林地道蹄花汤 + 下午茶', badge: '暖胃收尾', price: 180, steps: 600, desc: '一碗炖得雪白软糯的老妈蹄花，为成都之行画上圆满句号。', note: '打车去东站 20 分钟' },
+              { icon: '🍵', name: '望江楼旁竹林私房茶宴', badge: '雅致收尾', price: 420, steps: 500, desc: '以茶入菜的川式私房料理，安静私密，从容返程。', note: '需提前预约' }
+            ]
+          }
+        ]
+      }
+    };
+
+    function buildGenericCity(cityName) {
+      return {
+        subtitle: `${cityName}慢游与在地风物手记`,
+        dayTitles: [`第一天 · ${cityName}地标初遇与在地寻味`, `第二天 · 城市慢行与风物收尾`],
+        slots: [
+          {
+            id: 'd1_am', day: 1, time: '10:00 - 12:00', thumbClass: 't-green', zone: '核心风景区', coord: [0, 0],
+            options: [
+              { icon: '🚌', name: `${cityName}城市观光巴士慢游`, badge: '省力全景', price: 90, steps: 900, desc: `乘观光车串联${cityName}核心地标，不下车也能饱览城市风貌。`, note: '随上随下' },
+              { icon: '🌿', name: `${cityName}核心风景名胜（含接驳车）`, badge: '经典必逛', price: 220, steps: 1500, desc: `避开正午人流，走最平缓的观景动线感受${cityName}代表风光。`, note: '含门票与景区车' },
+              { icon: '🎧', name: `${cityName}私家文化深度导览`, badge: '专属体验', price: 460, steps: 1400, desc: `由当地资深向导带队，深入小众秘境与历史街区。`, note: '含专车与讲解' }
+            ]
+          },
+          {
+            id: 'd1_lunch', day: 1, time: '12:30 - 14:00', thumbClass: 't-warm', zone: '老城美食区', coord: [2.2, 1.0],
+            options: [
+              { icon: '🍜', name: `${cityName}老街地道风味小吃`, badge: '烟火气', price: 110, steps: 600, desc: `挑选本地人常去的老字号面馆与小吃摊，丰俭由人。`, note: '免排网红队' },
+              { icon: '🍲', name: `${cityName}必吃榜经典地方菜馆`, badge: '口碑老店', price: 240, steps: 500, desc: `招牌特色菜齐聚，环境宽敞舒适，适合慢慢品尝。`, note: '支持线上取号' },
+              { icon: '🥢', name: `${cityName}黑珍珠/高端在地私房菜`, badge: '精致飨宴', price: 580, steps: 400, desc: `以当地时令食材入馔，安静私密，服务细致。`, note: '需提前订座' }
+            ]
+          },
+          {
+            id: 'd1_hotel', day: 1, time: '14:30 入住', thumbClass: 't-hotel', zone: '老城美食区', coord: [2.5, 1.4],
+            options: [
+              { icon: '🏡', name: `${cityName}市中心轻居设计酒店`, badge: '交通便利', price: 320, steps: 400, desc: `隔音出色、床品舒适，周边餐饮与交通一应俱全。`, note: '1晚 · 含双早' },
+              { icon: '🏨', name: `${cityName}风景旁静谧精品酒店`, badge: '高舒适度', price: 560, steps: 400, desc: `闹中取静，下午可在房内午休充电，傍晚出门散步。`, note: '1晚 · 静音房优先' },
+              { icon: '🏯', name: `${cityName}奢华度假/景观酒店`, badge: '顶奢体验', price: 1320, steps: 500, desc: `自带景观露台与私享园林，足不出户即是度假。`, note: '含双早与下午茶' }
+            ]
+          },
+          {
+            id: 'd2_am', day: 2, time: '09:30 - 11:30', thumbClass: 't-tea', zone: '城郊文化区', coord: [-7.5, 4.8],
+            options: [
+              { icon: '🏛️', name: `${cityName}城市博物馆 / 美术馆`, badge: '免费平坦', price: 0, steps: 1600, desc: `室内恒温舒适，快速读懂${cityName}的前世今生。`, note: '需提前预约' },
+              { icon: '🏮', name: `${cityName}历史文化老街漫步`, badge: '出片好逛', price: 80, steps: 1800, desc: `上午人少光线好，逛逛手工艺小店与百年老建筑。`, note: '平路好走' },
+              { icon: '⛵', name: `${cityName}特色水上/手作体验`, badge: '深度沉浸', price: 280, steps: 900, desc: `体验当地独有的非遗手作或水上慢游项目。`, note: '含材料/船票' }
+            ]
+          },
+          {
+            id: 'd2_pm', day: 2, time: '12:00 - 15:00', thumbClass: 't-green', zone: '新城文创区', coord: [6.8, -5.2],
+            options: [
+              { icon: '☕', name: `${cityName}独立咖啡馆 / 茶社放空`, badge: '轻松收尾', price: 90, steps: 500, desc: `点一杯当地特色饮品歇歇脚，整理照片准备返程。`, note: '距车站 20 分钟' },
+              { icon: '🍵', name: `${cityName}特色午宴 + 伴手礼采购`, badge: '从容返程', price: 240, steps: 600, desc: `吃一顿地道收尾餐，顺路挑点本地特色伴手礼。`, note: '轻松不赶车' },
+              { icon: '🍰', name: `${cityName}云端/景观下午茶`, badge: '优雅收尾', price: 420, steps: 400, desc: `在视野极佳的露台享用下午茶，为旅程画上句号。`, note: '专车送站' }
+            ]
+          }
+        ]
+      };
+    }
+
+  // ================= 2. 意图边界检测与解析 =================
+    const COMMON_CITIES_RE = /北京|上海|广州|深圳|杭州|成都|苏州|南京|西安|重庆|大理|丽江|青岛|厦门|三亚|长沙|武汉|桂林|拉萨|哈尔滨|天津|昆明|福州|泉州|扬州|洛阳|珠海|香港|澳门|济南|郑州|合肥|宁波|无锡|常州|嘉兴|绍兴|舟山|黄山/;
+    // 放宽触发词：支持任意“X天/X晚/X日”以及海岛、古镇、自驾等常见表达
+    const TRAVEL_INTENT_RE = /旅游|旅行|攻略|行程|漫游|自由行|预算|酒店|景点|打卡|特种兵|放空|出游|度假|自驾|看海|古镇|海岛|(?:\d|[一二两三四五六七])[天日晚]|周末去|带爸妈去|去[\u4e00-\u9fa5]{2,5}/;
+
+    function isTravelRelated(text) {
+      return COMMON_CITIES_RE.test(text) || TRAVEL_INTENT_RE.test(text);
+    }
+
+    function parseUserIntent(text) {
+      let city = null;
+      const cm = text.match(COMMON_CITIES_RE);
+      if (cm) city = cm[0];
+      // 兼容“去东山岛玩”
+      if (!city) {
+        const m = text.match(/去([\u4e00-\u9fa5]{2,5}?)(?:玩|旅游|逛|放空|慢游|吃|待|\d|一|二|两|三|四|五|日|天|晚|，|,| |$)/);
+        if (m) city = m[1];
+      }
+      // 兼容“东山岛3天2晚”“平潭岛两日游”这类直接开头写地名的简写
+      if (!city) {
+        const m2 = text.match(/^([\u4e00-\u9fa5]{2,5}?)(?:\d|[一二两三四五六七])[天日晚]/);
+        if (m2) city = m2[1];
+      }
+      if (!city) city = '杭州';
+
+      let budget = 2000;
+      const bMatch = text.match(/(\d{3,5})/);
+      if (bMatch) {
+        budget = Math.min(4000, Math.max(1000, Math.round(Number(bMatch[1]) / 100) * 100));
+      }
+
+      let companion = '自由行';
+      let pace = 'relaxed';
+      let capsules = ['全程打车为主', '避开排队网红店', '地道本地风味'];
+
+      if (/爸妈|父母|长辈|老人/.test(text)) {
+        companion = '家庭亲子（含长辈）';
+        pace = 'relaxed';
+        capsules = ['全程打车为主', '预留午休时间', '清淡软烂饮食'];
+      } else if (/情侣|对象|女朋友|男朋友|老婆|老公/.test(text)) {
+        companion = '情侣双人行';
+        pace = 'relaxed';
+        capsules = ['出片机位优先', '氛围感餐厅', '睡到自然醒'];
+      } else if (/一个人|独自|放空/.test(text)) {
+        companion = '独自慢游';
+        pace = 'relaxed';
+        capsules = ['安静不喧闹', '咖啡馆/书店', '高性价比'];
+      } else if (/特种兵|暴走|打卡/.test(text)) {
+        companion = '高能打卡';
+        pace = 'moderate';
+        capsules = ['精华全覆盖', '高效地铁串联', '地道夜市'];
+      }
+
+      return { city, budget, companion, pace, capsules };
+    }
+
+    function calcDistanceKm(slotA, slotB) {
+      if (Array.isArray(slotA.coord) && Array.isArray(slotB.coord)) {
+        const dx = slotA.coord[0] - slotB.coord[0];
+        const dy = slotA.coord[1] - slotB.coord[1];
+        return Math.round(Math.hypot(dx, dy) * 10) / 10;
+      }
+      return slotA.zone && slotB.zone && slotA.zone !== slotB.zone ? 9.5 : 2.1;
+    }
+
+    // ================= 3. 状态与工具 =================
+    let state = null;
+    let dragSlotId = null;
+    let addingToDay = 1;
+    const $ = id => document.getElementById(id);
+
+    function showToast(msg) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    function appendChat(role, html) {
+      const stream = $('chatStream');
+      stream.insertAdjacentHTML('beforeend', `<div class="msg msg-${role}">${html}</div>`);
+      stream.scrollTop = stream.scrollHeight;
+    }
+
+    // ================= 4. 增强版左侧栏拖拽调宽 =================
+    const resizer = $('resizer');
+    const chatPanel = $('chatPanel');
+    let isResizing = false;
+
+    resizer.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      isResizing = true;
+      document.body.classList.add('resizing');
+      resizer.classList.add('active');
+      resizer.setPointerCapture(e.pointerId);
+    });
+
+    resizer.addEventListener('pointermove', e => {
+      if (!isResizing) return;
+      const minW = 240;
+      const maxW = Math.max(320, window.innerWidth - 320);
+      const newWidth = Math.max(minW, Math.min(maxW, e.clientX));
+      chatPanel.style.width = `${newWidth}px`;
+    });
+
+    function stopResizing(e) {
+      if (!isResizing) return;
+      isResizing = false;
+      document.body.classList.remove('resizing');
+      resizer.classList.remove('active');
+      if (e && resizer.hasPointerCapture(e.pointerId)) {
+        resizer.releasePointerCapture(e.pointerId);
+      }
+    }
+
+    resizer.addEventListener('pointerup', stopResizing);
+    resizer.addEventListener('pointercancel', stopResizing);
+    resizer.addEventListener('dblclick', () => {
+      chatPanel.style.width = '360px';
+      showToast('已恢复默认分栏宽度');
+    });
+
+    // ================= 5. 骨架屏、固定外壳挂载与局部更新 =================
+    function renderSkeleton(tipText) {
+      $('canvasPanel').innerHTML = `
+        <div class="skeleton-wrap">
+          <div class="sk-tip">${tipText}</div>
+          <div class="sk-box" style="height: 68px; width: 60%;"></div>
+          <div class="sk-box" style="height: 138px; width: 100%;"></div>
+          <div class="sk-box" style="height: 118px; width: 100%;"></div>
+          <div class="sk-box" style="height: 118px; width: 100%;"></div>
+        </div>
+      `;
+    }
+
+    function mountCanvasShell() {
+      $('canvasPanel').innerHTML = `
+        <div class="editorial-hero">
+          <div>
+            <div class="editorial-kicker">${state.city} · 两日慢游规划</div>
+            <h1 class="editorial-title">${state.subtitle}</h1>
+          </div>
+          <div class="editorial-meta">
+            <span>${state.companion}</span>
+            <span>·</span>
+            <span id="heroPaceText">节奏：${state.pace === 'relaxed' ? '躺平养生' : '适中漫游'}</span>
+          </div>
+        </div>
+
+        <div class="sticky-controls">
+          <section class="controls-card">
+            <div class="controls-top">
+              <div class="drag-hint">💡 提示：按住卡片左侧 ⋮⋮ 可上下拖拽调整行程顺序</div>
+              <div class="budget-readout">
+                预计总花费
+                <span class="budget-number" id="totalCost">¥0</span>
+                <span>/ 上限 <strong id="budgetLimitText">¥${state.budgetLimit.toLocaleString()}</strong></span>
+                <span class="over-tag" id="overTag">略超预算</span>
+              </div>
+            </div>
+            <div class="controls-grid">
+              <div>
+                <div class="ctrl-label">
+                  <span>预算上限（拖动自动调档）</span>
+                  <strong id="sliderTierLabel">品质慢游</strong>
+                </div>
+                <input type="range" id="budgetSlider" min="${state.minBudget}" max="${state.maxBudget}" step="100" value="${state.budgetLimit}" />
+                <div class="range-scale"><span>¥${state.minBudget}</span><span>¥${state.maxBudget}</span></div>
+              </div>
+              <div>
+                <div class="ctrl-label"><span>体力与步数上限</span></div>
+                <div class="segmented" id="paceControl">
+                  <button class="seg-btn ${state.pace === 'relaxed' ? 'active' : ''}" data-pace="relaxed">躺平养生 &lt;5千步</button>
+                  <button class="seg-btn ${state.pace === 'moderate' ? 'active' : ''}" data-pace="moderate">适中漫游 &lt;9千步</button>
+                </div>
+              </div>
+              <div>
+                <div class="ctrl-label"><span>避坑策略</span></div>
+                <div class="pill-row">
+                  <button class="filter-pill active">✓ 避开排队网红店</button>
+                  <button class="filter-pill active">✓ 车程 &lt;20分钟</button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div id="itineraryRoot"></div>
+      `;
+    }
+
+    function initCanvasFromData(intent, data, fromGlm = false) {
+      const city = data.city || intent.city;
+      const defaultTier = intent.budget < 1600 ? 0 : intent.budget <= 2600 ? 1 : 2;
+      const minBudget = Math.max(800, intent.budget - 1000);
+      const maxBudget = Math.min(5000, intent.budget + 1600);
+
+      state = {
+        city,
+        subtitle: data.subtitle || `${city}慢游与在地风物手记`,
+        dayTitles: data.dayTitles || [`第一天 · ${city}慢游`, `第二天 · 深入探索`],
+        companion: intent.companion,
+        budgetLimit: intent.budget,
+        minBudget,
+        maxBudget,
+        pace: intent.pace,
+        openSwapId: null,
+        slots: JSON.parse(JSON.stringify(data.slots)).map((s, i) => ({
+          ...s,
+          pinned: i === 0,
+          selectedIdx: Math.min(defaultTier, (s.options?.length || 1) - 1)
+        }))
+      };
+
+      $('btnNewPlan').disabled = false;
+      $('btnExport').disabled = false;
+
+      const capsHtml = intent.capsules.map((c, idx) =>
+        `<button class="capsule ${idx < 2 ? 'active' : ''}">${idx < 2 ? '✓ ' : ''}${c}</button>`
+      ).join('');
+
+     const sourceNote = '';
+      appendChat('ai', `
+        已识别你的需求：<strong>${city} 2 日游</strong>（${intent.companion}，预算约 ¥${intent.budget}）${sourceNote}。<br/>
+        右侧已为你生成专属漫游手记，支持<strong>拖动预算滑块</strong>、<strong>拖拽排序</strong>以及<strong>自定义添加想去的地点</strong>：
+        <div class="capsule-list">${capsHtml}</div>
+      `);
+
+      mountCanvasShell();
+      updateCanvasContent();
+    }
+
+    function updateCanvasContent(flashIds = []) {
+      if (!state) return;
+      const root = $('itineraryRoot');
+      if (!root) return;
+
+      const paceFactor = state.pace === 'moderate' ? 1.35 : 1;
+      let totalCost = 52;
+      const dayStats = { 1: { cost: 32, steps: 0 }, 2: { cost: 20, steps: 0 } };
+
+      state.slots.forEach(s => {
+        const opt = s.options[s.selectedIdx];
+        totalCost += opt.price;
+        dayStats[s.day].cost += opt.price;
+        dayStats[s.day].steps += Math.round(opt.steps * paceFactor);
+      });
+
+      const isOver = totalCost > state.budgetLimit;
+      const tierLabel = state.budgetLimit < 1600 ? '经济舒适' : state.budgetLimit <= 2600 ? '品质慢游' : '轻奢享受';
+
+      $('totalCost').textContent = `¥${totalCost.toLocaleString()}`;
+      $('totalCost').classList.toggle('over', isOver);
+      $('budgetLimitText').textContent = `¥${state.budgetLimit.toLocaleString()}`;
+      $('overTag').classList.toggle('show', isOver);
+      $('sliderTierLabel').textContent = tierLabel;
+      $('heroPaceText').textContent = `节奏：${state.pace === 'relaxed' ? '躺平养生' : '适中漫游'}`;
+
+      document.querySelectorAll('#paceControl .seg-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.pace === state.pace);
+      });
+
+      let daysHtml = '';
+      [1, 2].forEach(dayNum => {
+        const daySlots = state.slots.filter(s => s.day === dayNum);
+        daysHtml += `
+          <section class="day-block" data-day="${dayNum}">
+            <div class="day-head">
+              <h2 class="day-title">${state.dayTitles[dayNum - 1]}</h2>
+              <span class="day-stats">预计步行 ${dayStats[dayNum].steps.toLocaleString()} 步 · 当日约 ¥${dayStats[dayNum].cost.toLocaleString()}</span>
+            </div>
+        `;
+
+        daySlots.forEach((slot, idx) => {
+          const opt = slot.options[slot.selectedIdx];
+          const isOpen = state.openSwapId === slot.id;
+          const shouldFlash = flashIds.includes(slot.id);
+
+         const secondBtnHtml = slot.isCustom
+            ? `<button class="op-btn danger" data-action="delete" data-id="${slot.id}">🗑️ 删除</button>`
+            : `<button class="op-btn" data-action="swap" data-id="${slot.id}">${isOpen ? '✕ 收起备选' : '🔄 换一个'}</button>
+               <button class="op-btn danger" data-action="delete" data-id="${slot.id}">🗑️ 删除</button>`;
+
+          const swapDrawerHtml = slot.isCustom ? '' : `
+            <div class="swap-drawer ${isOpen ? 'open' : ''}">
+              <div class="swap-title">
+                <span>为该时段推荐的 3 个备选方案（点击直接替换）</span>
+                <span>不影响已锁定的其他行程</span>
+              </div>
+              <div class="swap-grid">
+                ${slot.options.map((o, oIdx) => `
+                  <button class="swap-option ${oIdx === slot.selectedIdx ? 'current' : ''}" data-action="pick" data-id="${slot.id}" data-idx="${oIdx}">
+                    <div class="swap-opt-head">
+                      <span>${o.icon} ${o.name.slice(0, 10)}${o.name.length > 10 ? '…' : ''}</span>
+                      <span class="swap-opt-price">${o.price === 0 ? '免费' : '¥' + o.price}</span>
+                    </div>
+                    <div class="swap-opt-sub">${o.badge} · ${o.note}</div>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          `;
+
+          daysHtml += `
+            <div class="card-wrapper ${shouldFlash ? 'flash' : ''}" draggable="true" data-slot-id="${slot.id}" data-day="${dayNum}">
+              <div class="card-main">
+                <div class="drag-handle" title="按住上下拖动调整顺序">⋮⋮</div>
+                <div class="card-left">
+                  <div class="thumb ${slot.thumbClass || 't-green'}">${opt.icon}</div>
+                  <div class="card-body">
+                    <div class="card-row-1">
+                      <span class="time-tag">${slot.time}</span>
+                      <span class="card-name">${opt.name}</span>
+                      ${slot.zone ? `<span class="zone-tag">📍 ${slot.zone}</span>` : ''}
+                      <span class="intensity-tag">${opt.badge}</span>
+                    </div>
+                    <p class="card-desc">${opt.desc}</p>
+                    <div class="card-foot">
+                      <span class="card-price">${opt.price === 0 ? '免费' : '¥' + opt.price}</span>
+                      <span>· ${opt.note}</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="card-ops">
+                  <button class="op-btn ${slot.pinned ? 'pinned' : ''}" data-action="pin" data-id="${slot.id}">
+                    ${slot.pinned ? '📌 已锁定' : '📌 锁定'}
+                  </button>
+                  ${secondBtnHtml}
+                </div>
+              </div>
+              ${swapDrawerHtml}
+            </div>
+          `;
+
+          if (idx < daySlots.length - 1) {
+            const nextSlot = daySlots[idx + 1];
+            const dist = calcDistanceKm(slot, nextSlot);
+            const isCrossZone = dist >= 7.5 || (slot.zone && nextSlot.zone && slot.zone !== nextSlot.zone && dist >= 5.5);
+            if (isCrossZone) {
+              const estMin = Math.round(dist * 3 + 6);
+              daysHtml += `
+                <div class="transit-warning">
+                  <span>⚠️ <strong>跨区动线预警</strong>：从「${slot.zone || '当前站'}」到「${nextSlot.zone || '下一站'}」相距约 ${dist} 公里（车程约 ${estMin} 分钟），建议拖拽调整顺序以减少折返。</span>
+                </div>
+              `;
+            } else {
+              const estMin = Math.max(5, Math.round(dist * 3.2 + 4));
+              const estCost = Math.max(12, Math.round(dist * 3 + 10));
+              daysHtml += `<div class="transit-line">🚕 打车约 ${estMin} 分钟（${dist} 公里）· 预计 ¥${estCost}</div>`;
+            }
+          }
+        });
+
+        daysHtml += `
+            <button class="add-place-btn" data-add-day="${dayNum}">＋ 添加我想去的地点</button>
+          </section>
+        `;
+      });
+
+      root.innerHTML = daysHtml;
+    }
+
+    // ================= 6. 拖拽排序事件处理 =================
+    const canvasPanel = $('canvasPanel');
+
+    canvasPanel.addEventListener('dragstart', e => {
+      const card = e.target.closest('.card-wrapper');
+      if (!card) return;
+      dragSlotId = card.dataset.slotId;
+      card.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', dragSlotId);
+    });
+
+    canvasPanel.addEventListener('dragover', e => {
+      const card = e.target.closest('.card-wrapper');
+      if (!card || card.dataset.slotId === dragSlotId) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      document.querySelectorAll('.card-wrapper.drag-over').forEach(el => el.classList.remove('drag-over'));
+      card.classList.add('drag-over');
+    });
+
+    canvasPanel.addEventListener('dragleave', e => {
+      const card = e.target.closest('.card-wrapper');
+      if (card) card.classList.remove('drag-over');
+    });
+
+    canvasPanel.addEventListener('drop', e => {
+      e.preventDefault();
+      const targetCard = e.target.closest('.card-wrapper');
+      document.querySelectorAll('.card-wrapper.drag-over').forEach(el => el.classList.remove('drag-over'));
+      if (!targetCard || !dragSlotId || !state) return;
+
+      const targetId = targetCard.dataset.slotId;
+      if (targetId === dragSlotId) return;
+
+      const fromIdx = state.slots.findIndex(s => s.id === dragSlotId);
+      const toIdx = state.slots.findIndex(s => s.id === targetId);
+      if (fromIdx === -1 || toIdx === -1) return;
+
+      const [moved] = state.slots.splice(fromIdx, 1);
+      moved.day = Number(targetCard.dataset.day);
+      state.slots.splice(toIdx, 0, moved);
+
+      updateCanvasContent([moved.id]);
+      showToast('已调整行程顺序并重新校验动线');
+    });
+
+    canvasPanel.addEventListener('dragend', () => {
+      dragSlotId = null;
+      document.querySelectorAll('.card-wrapper.dragging, .card-wrapper.drag-over')
+        .forEach(el => el.classList.remove('dragging', 'drag-over'));
+    });
+
+    // ================= 7. 用户输入、智谱模型调用与本地兜底 =================
+    async function handleUserInput(text) {
+      appendChat('user', text);
+
+      if (state && !/去[\u4e00-\u9fa5]{2,4}/.test(text) && !COMMON_CITIES_RE.test(text)) {
+        const bMatch = text.match(/(\d{3,5})/);
+        if (bMatch) {
+          const b = Math.min(state.maxBudget, Math.max(state.minBudget, Number(bMatch[1])));
+          applyBudgetChange(b, true);
+          setTimeout(() => appendChat('ai', `已将预算上限调整为 <strong>¥${b}</strong>，未锁定的酒店与餐饮已自动重排。`), 250);
+          return;
+        }
+        if (/省钱|便宜|经济/.test(text)) {
+          applyBudgetChange(state.minBudget + 200, true);
+          setTimeout(() => appendChat('ai', `已为你切换至<strong>经济舒适档</strong>，优先保留高性价比体验。`), 250);
+          return;
+        }
+        if (/豪华|轻奢|好一点|升级/.test(text)) {
+          applyBudgetChange(state.maxBudget - 200, true);
+          setTimeout(() => appendChat('ai', `已为你升级至<strong>轻奢享受档</strong>，酒店与餐饮已同步焕新。`), 250);
+          return;
+        }
+      }
+
+      if (!isTravelRelated(text)) {
+        setTimeout(() => {
+          appendChat('ai', '我目前只负责<strong>旅行规划</strong>哦～试试告诉我你想去的城市、天数和大概预算（例如：“周末去杭州玩两天，预算 2000”），我来为你生成漫游手记。');
+        }, 250);
+        return;
+      }
+
+      const intent = parseUserIntent(text);
+      const useGlm = hasValidGlmKey();
+      renderSkeleton(useGlm ? `正在呼叫智谱免费模型实时规划「${intent.city}」漫游手记…` : `正在为你编排「${intent.city}」漫游手记…`);
+
+      if (useGlm) {
+        try {
+          const glmData = await fetchGlmPlan(text, intent);
+          initCanvasFromData(intent, glmData, true);
+          return;
+        } catch (err) {
+          console.error('智谱接口调用失败：', err);
+          showToast('智谱接口异常，已自动切换为本地数据');
+        }
+      }
+
+      setTimeout(() => {
+        const localData = CITY_DB[intent.city] || buildGenericCity(intent.city);
+        initCanvasFromData(intent, localData, false);
+      }, 600);
+    }
+
+    function applyBudgetChange(val, syncSlider = false) {
+      state.budgetLimit = val;
+      if (syncSlider && $('budgetSlider')) {
+        $('budgetSlider').value = val;
+      }
+      const ratio = (val - state.minBudget) / (state.maxBudget - state.minBudget);
+      const targetTier = ratio < 0.33 ? 0 : ratio <= 0.68 ? 1 : 2;
+      const changed = [];
+      state.slots.forEach(s => {
+        if (!s.pinned && !s.isCustom && s.selectedIdx !== targetTier) {
+          s.selectedIdx = Math.min(targetTier, s.options.length - 1);
+          changed.push(s.id);
+        }
+      });
+      updateCanvasContent(changed);
+    }
+
+    $('chatForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const input = $('chatInput');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      handleUserInput(text);
+    });
+
+    $('chatStream').addEventListener('click', e => {
+      const chip = e.target.closest('.prompt-chip');
+      if (chip) {
+        const text = chip.textContent.replace(/^[^\u4e00-\u9fa5]+/, '').trim();
+        handleUserInput(text);
+        return;
+      }
+      const cap = e.target.closest('.capsule');
+      if (cap) {
+        cap.classList.toggle('active');
+        const active = cap.classList.contains('active');
+        cap.textContent = (active ? '✓ ' : '') + cap.textContent.replace(/^✓ /, '');
+        showToast(`已更新偏好：${cap.textContent.replace(/^✓ /, '')}`);
+      }
+    });
+
+    canvasPanel.addEventListener('input', e => {
+      if (e.target.id === 'budgetSlider') {
+        applyBudgetChange(Number(e.target.value), false);
+      }
+    });
+
+    canvasPanel.addEventListener('click', e => {
+      const addBtn = e.target.closest('[data-add-day]');
+      if (addBtn) {
+        addingToDay = Number(addBtn.dataset.addDay);
+        $('addModalTitle').textContent = `添加到第${addingToDay === 1 ? '一' : '二'}天行程`;
+        $('addPlaceForm').reset();
+        $('addPlaceModal').classList.add('open');
+        setTimeout(() => $('customName').focus(), 50);
+        return;
+      }
+
+      const seg = e.target.closest('.seg-btn');
+      if (seg) {
+        state.pace = seg.dataset.pace;
+        updateCanvasContent();
+        showToast(state.pace === 'relaxed' ? '已切换为「躺平养生」模式' : '已切换为「适中漫游」模式');
+        return;
+      }
+      const pill = e.target.closest('.filter-pill');
+      if (pill) {
+        pill.classList.toggle('active');
+        const active = pill.classList.contains('active');
+        pill.textContent = (active ? '✓ ' : '') + pill.textContent.replace(/^✓ /, '');
+        showToast(active ? '已启用该避坑策略' : '已关闭该避坑策略');
+        return;
+      }
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      const { action, id, idx } = btn.dataset;
+      const slot = state.slots.find(s => s.id === id);
+      if (!slot) return;
+
+      if (action === 'pin') {
+        slot.pinned = !slot.pinned;
+        updateCanvasContent();
+        showToast(slot.pinned ? '已锁定该行程，拖动预算滑块时将保留' : '已解除锁定');
+      } else if (action === 'swap') {
+        state.openSwapId = state.openSwapId === id ? null : id;
+        updateCanvasContent();
+      } else if (action === 'pick') {
+        slot.selectedIdx = Number(idx);
+        state.openSwapId = null;
+        updateCanvasContent([id]);
+        showToast(`已替换为：${slot.options[slot.selectedIdx].name}`);
+      } else if (action === 'delete') {
+        state.slots = state.slots.filter(s => s.id !== id);
+        updateCanvasContent();
+        showToast('已删除该行程地点');
+      }
+    });
+
+    $('addPlaceForm').addEventListener('submit', e => {
+      e.preventDefault();
+      if (!state) return;
+
+      const name = $('customName').value.trim();
+      if (!name) return;
+      const time = $('customTime').value.trim() || '自由时段';
+      const price = Math.max(0, Number($('customPrice').value) || 0);
+      const zone = $('customZone').value.trim() || '自选片区';
+      const desc = $('customDesc').value.trim() || '自己添加的心愿地点，已默认锁定，拖动预算滑块时将自动保留。';
+
+      const sameZoneSlot = state.slots.find(s => s.zone && s.zone === zone && Array.isArray(s.coord));
+      const coord = sameZoneSlot
+        ? [sameZoneSlot.coord[0] + 0.6, sameZoneSlot.coord[1] + 0.5]
+        : [Math.round((Math.random() * 14 - 7) * 10) / 10, Math.round((Math.random() * 10 - 5) * 10) / 10];
+
+      const newId = 'custom_' + Date.now();
+      const newSlot = {
+        id: newId,
+        day: addingToDay,
+        time,
+        thumbClass: 't-green',
+        zone,
+        coord,
+        isCustom: true,
+        pinned: true,
+        selectedIdx: 0,
+        options: [{
+          icon: '📍',
+          name,
+          badge: '自选地点',
+          price,
+          steps: 1000,
+          desc,
+          note: '自定义添加'
+        }]
+      };
+
+      state.slots.push(newSlot);
+      $('addPlaceModal').classList.remove('open');
+      updateCanvasContent([newId]);
+      showToast(`已添加「${name}」并默认锁定`);
+    });
+
+    $('btnCancelAdd').addEventListener('click', () => $('addPlaceModal').classList.remove('open'));
+    $('addPlaceModal').addEventListener('click', e => { if (e.target === $('addPlaceModal')) $('addPlaceModal').classList.remove('open'); });
+
+    $('btnNewPlan').addEventListener('click', () => location.reload());
+    $('btnExport').addEventListener('click', () => {
+      if (!state) return;
+      $('modalTitle').textContent = `${state.city} 2 日慢游行程单`;
+      let lines = [`【${state.subtitle}】`, `${state.companion} | 预算上限：¥${state.budgetLimit}\n`];
+      [1, 2].forEach(d => {
+        lines.push(`=== ${state.dayTitles[d - 1]} ===`);
+        state.slots.filter(s => s.day === d).forEach(s => {
+          const o = s.options[s.selectedIdx];
+          lines.push(`${s.time}  ${o.name}（${o.price === 0 ? '免费' : '¥' + o.price}）\n  ↳ ${o.desc}`);
+        });
+        lines.push('');
+      });
+      $('exportContent').textContent = lines.join('\n');
+      $('exportModal').classList.add('open');
+    });
+    $('btnCloseModal').addEventListener('click', () => $('exportModal').classList.remove('open'));
+    $('exportModal').addEventListener('click', e => { if (e.target === $('exportModal')) $('exportModal').classList.remove('open'); });
+    $('btnCopyPlan').addEventListener('click', () => {
+      navigator.clipboard?.writeText($('exportContent').textContent);
+      showToast('行程文案已复制到剪贴板');
+      $('exportModal').classList.remove('open');
+    });
+  </script>
+</body>
+</html>
